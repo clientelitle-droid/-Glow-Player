@@ -22,3 +22,5 @@ GitHub Actions builds a debug APK on every push to `main` and on manual workflow
 - Minimum Android: 5.1 (API 22)
 - Compile SDK: 35
 - Version: 0.1.0 (versionCode 1)
+
+Build workflow: `.github/workflows/android.yml`.
