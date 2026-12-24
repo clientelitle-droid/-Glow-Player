@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:allowBackup="false"
+        android:icon="@drawable/ic_glow_player"
         android:label="Glow Player"
         android:theme="@style/AppTheme"
         android:supportsRtl="true">
