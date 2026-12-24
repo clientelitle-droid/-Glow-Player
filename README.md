@@ -24,3 +24,5 @@ GitHub Actions builds a debug APK on every push to `main` and on manual workflow
 - Version: 0.1.0 (versionCode 1)
 
 Build workflow: `.github/workflows/android.yml`.
+
+The CI workflow installs the Android SDK directly on the GitHub runner to keep setup reproducible.
