@@ -566,7 +566,7 @@ class MainActivity : Activity() {
         // In fullscreen, app actions follow ExoPlayer's own controller visibility.
         // When the playback controls disappear, the app actions and any open drawer disappear too.
         playerView.setControllerVisibilityListener(
-            PlayerView.ControllerVisibilityListener { visibility ->
+            com.google.android.exoplayer2.ui.PlayerControlView.VisibilityListener { visibility: Int ->
                 actions.visibility = visibility
                 if (visibility != View.VISIBLE) {
                     panelScroll.visibility = View.GONE
