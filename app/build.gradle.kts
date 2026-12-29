@@ -41,5 +41,6 @@ android {
 dependencies {
     implementation("com.google.android.exoplayer:exoplayer:2.19.1")
     implementation("com.google.android.exoplayer:exoplayer-hls:2.19.1")
+    implementation("com.google.android.exoplayer:exoplayer-rtsp:2.19.1")
     implementation("com.google.android.exoplayer:exoplayer-ui:2.19.1")
 }
