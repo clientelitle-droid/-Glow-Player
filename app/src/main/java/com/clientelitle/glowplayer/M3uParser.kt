@@ -38,7 +38,7 @@ object M3uParser {
                     val url = if (separator >= 0) line.substring(0, separator).trim() else line
                     headers = if (separator >= 0) parseHeaders(line.substring(separator + 1)) else emptyMap()
                     if (url.startsWith("http://", true) || url.startsWith("https://", true) || url.startsWith("rtsp://", true)) {
-                        val safeName = name.ifBlank { url.substringAfterLast('/').ifBlank { "Canal \${result.size + 1}" } }
+                        val safeName = name.ifBlank { url.substringAfterLast('/').ifBlank { "Canal ${result.size + 1}" } }
                         result.add(IptvChannel(safeName, url, group, logo, tvgId, headers))
                     }
                     name = ""
@@ -72,7 +72,7 @@ object M3uParser {
     }
 
     private fun attribute(line: String, key: String): String {
-        val regex = Regex("""(?:^|\s)\${Regex.escape(key)}="([^"]*)"""", RegexOption.IGNORE_CASE)
+        val regex = Regex("""(?:^|\s)${Regex.escape(key)}="([^"]*)"""", RegexOption.IGNORE_CASE)
         return regex.find(line)?.groupValues?.getOrNull(1).orEmpty()
     }
 }
