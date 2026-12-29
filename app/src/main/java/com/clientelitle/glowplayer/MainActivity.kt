@@ -51,6 +51,13 @@ class MainActivity : Activity() {
     private var originalPlayerParent: ViewGroup? = null
     private var originalPlayerIndex = -1
     private var originalPlayerLayoutParams: ViewGroup.LayoutParams? = null
+    private var originalSettingsParent: ViewGroup? = null
+    private var originalSettingsIndex = -1
+    private var originalSettingsLayoutParams: ViewGroup.LayoutParams? = null
+    private var originalChannelsParent: ViewGroup? = null
+    private var originalChannelsIndex = -1
+    private var originalChannelsLayoutParams: ViewGroup.LayoutParams? = null
+    private var fullscreenPanelHost: LinearLayout? = null
     private var tvMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -392,13 +399,63 @@ class MainActivity : Activity() {
         parent.removeView(playerView)
 
         val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val container = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(playerView, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            ))
+        val container = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        container.addView(playerView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+
+        // Reuse the existing settings and channel panels so fullscreen has the same functions.
+        originalSettingsParent = settingsPanel.parent as? ViewGroup
+        originalSettingsIndex = originalSettingsParent?.indexOfChild(settingsPanel) ?: -1
+        originalSettingsLayoutParams = settingsPanel.layoutParams
+        originalChannelsParent = channelsPanel.parent as? ViewGroup
+        originalChannelsIndex = originalChannelsParent?.indexOfChild(channelsPanel) ?: -1
+        originalChannelsLayoutParams = channelsPanel.layoutParams
+        originalSettingsParent?.removeView(settingsPanel)
+        originalChannelsParent?.removeView(channelsPanel)
+
+        val overlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xDD10131D.toInt())
+                cornerRadius = dp(10).toFloat()
+            }
         }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(button("⚙ Configuración").apply {
+            setOnClickListener {
+                settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                if (settingsPanel.visibility == View.VISIBLE) channelsPanel.visibility = View.GONE
+            }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        actions.addView(button("☷ Canales").apply {
+            setOnClickListener {
+                channelsPanel.visibility = if (channelsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                if (channelsPanel.visibility == View.VISIBLE) settingsPanel.visibility = View.GONE
+            }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
+        actions.addView(button("Salir").apply { setOnClickListener { restorePlayerFromFullscreen() } },
+            LinearLayout.LayoutParams(dp(76), dp(44)).apply { marginStart = dp(6) })
+        overlay.addView(actions)
+
+        val panelHost = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        panelHost.addView(settingsPanel, LinearLayout.LayoutParams(-1, -2))
+        panelHost.addView(channelsPanel, LinearLayout.LayoutParams(-1, -2))
+        overlay.addView(ScrollView(this).apply {
+            isFillViewport = false
+            addView(panelHost)
+        }, LinearLayout.LayoutParams(-1, -2))
+        fullscreenPanelHost = panelHost
+        container.addView(overlay, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP
+        ).apply {
+            leftMargin = dp(8); rightMargin = dp(8); topMargin = dp(8)
+        })
+
         dialog.setContentView(container)
         dialog.setOnDismissListener { restorePlayerFromFullscreen() }
         fullscreenDialog = dialog
@@ -414,16 +471,36 @@ class MainActivity : Activity() {
         val dialog = fullscreenDialog
         dialog?.setOnDismissListener(null)
         (playerView.parent as? ViewGroup)?.removeView(playerView)
+        val host = fullscreenPanelHost
+        host?.removeView(settingsPanel)
+        host?.removeView(channelsPanel)
         dialog?.dismiss()
-        val parent = originalPlayerParent
-        if (parent != null && playerView.parent == null) {
-            val index = originalPlayerIndex.coerceIn(0, parent.childCount)
-            parent.addView(playerView, index, originalPlayerLayoutParams)
+
+        val playerParent = originalPlayerParent
+        if (playerParent != null && playerView.parent == null) {
+            val index = originalPlayerIndex.coerceIn(0, playerParent.childCount)
+            playerParent.addView(playerView, index, originalPlayerLayoutParams)
         }
+        val settingsParent = originalSettingsParent
+        if (settingsParent != null && settingsPanel.parent == null) {
+            settingsParent.addView(settingsPanel, originalSettingsIndex.coerceIn(0, settingsParent.childCount), originalSettingsLayoutParams)
+        }
+        val channelsParent = originalChannelsParent
+        if (channelsParent != null && channelsPanel.parent == null) {
+            channelsParent.addView(channelsPanel, originalChannelsIndex.coerceIn(0, channelsParent.childCount), originalChannelsLayoutParams)
+        }
+
         fullscreenDialog = null
+        fullscreenPanelHost = null
         originalPlayerParent = null
         originalPlayerLayoutParams = null
         originalPlayerIndex = -1
+        originalSettingsParent = null
+        originalSettingsLayoutParams = null
+        originalSettingsIndex = -1
+        originalChannelsParent = null
+        originalChannelsLayoutParams = null
+        originalChannelsIndex = -1
         fullscreen = false
     }
 
