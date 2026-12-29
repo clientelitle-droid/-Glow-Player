@@ -40,6 +40,11 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var channelTitle: TextView
     private lateinit var channelList: ListView
+    private lateinit var channelSearch: EditText
+    private lateinit var groupFilter: Spinner
+    private lateinit var favoritesButton: Button
+    private var showingFavoritesOnly = false
+    private var favoriteUrls: MutableSet<String> = mutableSetOf()
     private lateinit var playlistInput: EditText
     private lateinit var playButton: Button
     private lateinit var settingsPanel: LinearLayout
@@ -64,6 +69,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        favoriteUrls = prefs.getStringSet("favorite_urls", emptySet())?.toMutableSet() ?: mutableSetOf()
         buildScreen()
         initializePlayer()
         restorePlaylist()
@@ -228,11 +234,51 @@ class MainActivity : Activity() {
             setBackgroundColor(panel)
         }
         channelsPanel.addView(label("CANALES", 12, mint, true))
+        channelSearch = EditText(this).apply {
+            hint = "Buscar canal…"
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            singleLine = true
+            setPadding(dp(9), dp(5), dp(9), dp(5))
+            setBackgroundColor(bg)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refreshChannelList() }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        channelsPanel.addView(channelSearch, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
+        val filterRow = horizontal()
+        groupFilter = Spinner(this)
+        favoritesButton = button("☆ Favoritos").apply {
+            setOnClickListener {
+                showingFavoritesOnly = !showingFavoritesOnly
+                text = if (showingFavoritesOnly) "★ Favoritos: sí" else "☆ Favoritos"
+                refreshChannelList()
+            }
+        }
+        filterRow.addView(groupFilter, LinearLayout.LayoutParams(0, dp(42), 1f))
+        filterRow.addView(favoritesButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
+        channelsPanel.addView(filterRow)
+        groupFilter.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { refreshChannelList() }
+        }
         channelList = ListView(this).apply {
             divider = android.graphics.drawable.ColorDrawable(Color.rgb(53, 62, 82))
             dividerHeight = dp(1)
             setBackgroundColor(panel)
-            setOnItemClickListener { _, _, position, _ -> playChannel(position) }
+            setOnItemClickListener { _, _, position, _ ->
+                val selected = (adapter as? ArrayAdapter<*>)?.getItem(position) as? IptvChannel
+                val originalIndex = selected?.let { channels.indexOf(it) } ?: -1
+                if (originalIndex >= 0) playChannel(originalIndex)
+            }
+            setOnItemLongClickListener { _, _, position, _ ->
+                val selected = (adapter as? ArrayAdapter<*>)?.getItem(position) as? IptvChannel
+                if (selected != null) toggleFavorite(selected)
+                true
+            }
         }
         channelsPanel.addView(channelList, LinearLayout.LayoutParams(-1, dp(280)))
         root.addView(channelsPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -319,19 +365,9 @@ class MainActivity : Activity() {
                 return@runOnUiThread
             }
             channels = parsed
-            channelList.adapter = object : ArrayAdapter<IptvChannel>(this, android.R.layout.simple_list_item_1, channels) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = super.getView(position, convertView, parent) as TextView
-                    val channel = getItem(position)
-                    view.text = if (channel?.group.isNullOrBlank()) channel?.name.orEmpty()
-                        else "${channel?.name}  ·  ${channel?.group}"
-                    view.setTextColor(Color.WHITE)
-                    view.textSize = 14f
-                    view.setPadding(dp(10), dp(8), dp(8), dp(8))
-                    view.setBackgroundColor(panel)
-                    return view
-                }
-            }
+            val groups = listOf("Todos") + channels.map { it.group }.filter { it.isNotBlank() }.distinct().sorted()
+            groupFilter.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, groups)
+            refreshChannelList()
             status.text = "Lista cargada: ${channels.size} canales"
             val lastUrl = prefs.getString("last_channel_url", null)
             val last = channels.indexOfFirst { it.url == lastUrl }
@@ -342,6 +378,47 @@ class MainActivity : Activity() {
                 status.text = "Lista lista. Abre Canales para elegir."
             }
         }
+    }
+
+    private fun refreshChannelList() {
+        if (!::channelList.isInitialized || !::channelSearch.isInitialized || !::groupFilter.isInitialized) return
+        val query = channelSearch.text?.toString()?.trim()?.lowercase().orEmpty()
+        val group = groupFilter.selectedItem as? String ?: "Todos"
+        val visible = channels.filter { channel ->
+            (query.isEmpty() || channel.name.lowercase().contains(query) || channel.group.lowercase().contains(query)) &&
+                (group == "Todos" || channel.group == group) &&
+                (!showingFavoritesOnly || favoriteUrls.contains(channel.url))
+        }
+        channelList.adapter = object : ArrayAdapter<IptvChannel>(this, android.R.layout.simple_list_item_1, visible) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent) as TextView
+                val channel = getItem(position)
+                val favorite = channel?.let { favoriteUrls.contains(it.url) } == true
+                view.text = (if (favorite) "★  " else "") +
+                    (channel?.name.orEmpty()) +
+                    (if (channel?.group.isNullOrBlank()) "" else "  ·  ${channel?.group}")
+                view.setTextColor(Color.WHITE)
+                view.textSize = 14f
+                view.setPadding(dp(10), dp(8), dp(8), dp(8))
+                view.setBackgroundColor(panel)
+                return view
+            }
+        }
+        if (visible.isEmpty() && channels.isNotEmpty()) {
+            status.text = if (showingFavoritesOnly) "Todavía no hay canales favoritos." else "No hay canales que coincidan con el filtro."
+        }
+    }
+
+    private fun toggleFavorite(channel: IptvChannel) {
+        if (favoriteUrls.contains(channel.url)) {
+            favoriteUrls.remove(channel.url)
+            status.text = "${channel.name} quitado de favoritos."
+        } else {
+            favoriteUrls.add(channel.url)
+            status.text = "${channel.name} añadido a favoritos."
+        }
+        prefs.edit().putStringSet("favorite_urls", favoriteUrls.toSet()).apply()
+        refreshChannelList()
     }
 
     private fun playChannel(index: Int) {
