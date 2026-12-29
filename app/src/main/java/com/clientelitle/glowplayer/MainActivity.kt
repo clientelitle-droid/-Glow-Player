@@ -17,6 +17,8 @@ import com.google.android.exoplayer2.ExoPlayer
 import com.google.android.exoplayer2.MediaItem
 import com.google.android.exoplayer2.Player
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector
+import com.google.android.exoplayer2.source.DefaultMediaSourceFactory
+import com.google.android.exoplayer2.upstream.DefaultHttpDataSource
 import com.google.android.exoplayer2.ui.PlayerView
 import com.google.android.exoplayer2.ui.TrackSelectionDialogBuilder
 import java.net.HttpURLConnection
@@ -288,7 +290,14 @@ class MainActivity : Activity() {
         channelTitle.text = channel.name
         prefs.edit().putString("last_channel_url", channel.url).putString("last_channel_name", channel.name).apply()
         player?.apply {
-            setMediaItem(MediaItem.Builder().setUri(channel.url).setHttpRequestHeaders(channel.headers).build())
+            val mediaItem = MediaItem.fromUri(channel.url)
+            val httpFactory = DefaultHttpDataSource.Factory()
+                .setUserAgent("GlowPlayer/0.2")
+                .setDefaultRequestProperties(channel.headers)
+            val mediaSource = DefaultMediaSourceFactory(this@MainActivity)
+                .setDataSourceFactory(httpFactory)
+                .createMediaSource(mediaItem)
+            setMediaSource(mediaSource)
             prepare()
             playWhenReady = true
         }
