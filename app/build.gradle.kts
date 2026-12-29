@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.clientelitle.glowplayer"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "com.clientelitle.glowplayer"
         minSdk = 22
@@ -13,6 +14,23 @@ android {
         versionCode = 2
         versionName = "0.2.0"
     }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("GLOW_KEYSTORE_FILE") ?: "missing-release-key.jks")
+            storePassword = System.getenv("GLOW_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("GLOW_KEY_ALIAS")
+            keyPassword = System.getenv("GLOW_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
