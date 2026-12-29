@@ -11,8 +11,8 @@ android {
         applicationId = "com.clientelitle.glowplayer"
         minSdk = 22
         targetSdk = 28
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     signingConfigs {
@@ -43,4 +43,5 @@ dependencies {
     implementation("com.google.android.exoplayer:exoplayer-hls:2.19.1")
     implementation("com.google.android.exoplayer:exoplayer-rtsp:2.19.1")
     implementation("com.google.android.exoplayer:exoplayer-ui:2.19.1")
+    implementation("org.jellyfin.exoplayer:exoplayer-ffmpeg-extension:2.19.1+1")
 }
