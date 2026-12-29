@@ -10,9 +10,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.*
 import com.google.android.exoplayer2.C
+import com.google.android.exoplayer2.DefaultRenderersFactory
 import com.google.android.exoplayer2.ExoPlayer
 import com.google.android.exoplayer2.MediaItem
 import com.google.android.exoplayer2.Player
@@ -21,6 +21,8 @@ import com.google.android.exoplayer2.source.DefaultMediaSourceFactory
 import com.google.android.exoplayer2.upstream.DefaultHttpDataSource
 import com.google.android.exoplayer2.ui.PlayerView
 import com.google.android.exoplayer2.ui.TrackSelectionDialogBuilder
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -37,9 +39,11 @@ class MainActivity : Activity() {
     private lateinit var playerView: PlayerView
     private lateinit var status: TextView
     private lateinit var channelTitle: TextView
-    private lateinit var channelList: LinearLayout
+    private lateinit var channelList: ListView
     private lateinit var playlistInput: EditText
     private lateinit var playButton: Button
+    private lateinit var settingsPanel: LinearLayout
+    private lateinit var channelsPanel: LinearLayout
     private var channels: List<IptvChannel> = emptyList()
     private var currentIndex = -1
     private var fullscreen = false
@@ -60,58 +64,66 @@ class MainActivity : Activity() {
 
     private fun initializePlayer() {
         trackSelector = DefaultTrackSelector(this)
-        player = ExoPlayer.Builder(this).setTrackSelector(trackSelector).build().also { exo ->
-            playerView.player = exo
-            exo.addListener(object : Player.Listener {
-                override fun onPlaybackStateChanged(state: Int) {
-                    status.text = when (state) {
-                        Player.STATE_BUFFERING -> "Conectando y almacenando búfer…"
-                        Player.STATE_READY -> if (exo.playWhenReady) "Reproduciendo" else "Listo para reproducir"
-                        Player.STATE_ENDED -> "La transmisión ha finalizado"
-                        else -> "Esperando reproducción"
+        val renderers = DefaultRenderersFactory(this)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+        player = ExoPlayer.Builder(this)
+            .setTrackSelector(trackSelector)
+            .setRenderersFactory(renderers)
+            .build().also { exo ->
+                playerView.player = exo
+                exo.addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(state: Int) {
+                        status.text = when (state) {
+                            Player.STATE_BUFFERING -> "Conectando y almacenando búfer…"
+                            Player.STATE_READY -> if (exo.playWhenReady) "Reproduciendo" else "Listo para reproducir"
+                            Player.STATE_ENDED -> "La transmisión ha finalizado"
+                            else -> "Esperando reproducción"
+                        }
+                        playButton.text = if (exo.playWhenReady) "Ⅱ  Pausar" else "▶  Reproducir"
                     }
-                    playButton.text = if (exo.playWhenReady) "Ⅱ  Pausar" else "▶  Reproducir"
-                }
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    playerView.keepScreenOn = isPlaying
-                }
-                override fun onPlayerError(error: com.google.android.exoplayer2.PlaybackException) {
-                    playerView.keepScreenOn = false
-                    status.text = "No se pudo reproducir: ${error.errorCodeName}"
-                }
-            })
-        }
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        playerView.keepScreenOn = isPlaying
+                    }
+                    override fun onPlayerError(error: com.google.android.exoplayer2.PlaybackException) {
+                        playerView.keepScreenOn = false
+                        status.text = "No se pudo reproducir: \${error.errorCodeName}"
+                    }
+                })
+            }
     }
 
     private fun buildScreen() {
         val scroll = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(24))
+            setPadding(dp(12), dp(10), dp(12), dp(20))
         }
         scroll.addView(root)
         setContentView(scroll)
+
         root.addView(label("GLOW PLAYER", 14, mint, true))
         root.addView(label("IPTV · reproductor independiente", 12, muted, false).apply {
-            setPadding(0, dp(3), 0, dp(12))
+            setPadding(0, dp(2), 0, dp(8))
         })
+
         playerView = PlayerView(this).apply {
             useController = true
             setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
             setBackgroundColor(Color.BLACK)
             resizeMode = com.google.android.exoplayer2.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
-        root.addView(playerView, LinearLayout.LayoutParams(-1, dp(220)))
-        channelTitle = label("Selecciona una lista IPTV", 18, Color.WHITE, true).apply {
-            setPadding(0, dp(12), 0, dp(2))
+        root.addView(playerView, LinearLayout.LayoutParams(-1, dp(270)))
+
+        channelTitle = label("Selecciona una lista IPTV", 17, Color.WHITE, true).apply {
+            setPadding(0, dp(8), 0, dp(1))
         }
         root.addView(channelTitle)
-        status = label("Carga una lista M3U/M3U8 o pega su dirección.", 12, mint, false).apply {
-            setPadding(0, dp(6), 0, dp(8))
+        status = label("Carga una lista M3U/M3U8 desde Configuración.", 12, mint, false).apply {
+            setPadding(0, dp(4), 0, dp(6))
         }
         root.addView(status)
 
-        val controls = horizontal()
+        val playback = horizontal()
         playButton = button("▶  Reproducir")
         playButton.setOnClickListener {
             val exo = player ?: return@setOnClickListener
@@ -119,14 +131,38 @@ class MainActivity : Activity() {
                 if (currentIndex >= 0) playChannel(currentIndex) else status.text = "Primero selecciona un canal."
             } else exo.playWhenReady = !exo.playWhenReady
         }
-        controls.addView(playButton, LinearLayout.LayoutParams(0, dp(48), 1f))
-        controls.addView(button("Anterior").apply { setOnClickListener { playChannel(currentIndex - 1) } },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
-        controls.addView(button("Siguiente").apply { setOnClickListener { playChannel(currentIndex + 1) } },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
-        root.addView(controls)
+        playback.addView(playButton, LinearLayout.LayoutParams(0, dp(46), 1f))
+        playback.addView(button("Anterior").apply { setOnClickListener { playChannel(currentIndex - 1) } },
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(5) })
+        playback.addView(button("Siguiente").apply { setOnClickListener { playChannel(currentIndex + 1) } },
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(5) })
+        root.addView(playback)
 
-        root.addView(label("CARGAR LISTA", 12, mint, true).apply { setPadding(0, dp(18), 0, dp(6)) })
+        val sections = horizontal()
+        sections.addView(button("⚙ Configuración").apply {
+            setOnClickListener {
+                settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                if (settingsPanel.visibility == View.VISIBLE) channelsPanel.visibility = View.GONE
+            }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        sections.addView(button("☷ Canales").apply {
+            setOnClickListener {
+                channelsPanel.visibility = if (channelsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                if (channelsPanel.visibility == View.VISIBLE) settingsPanel.visibility = View.GONE
+            }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(7) })
+        root.addView(sections)
+
+        settingsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setBackgroundColor(panel)
+        }
+        settingsPanel.addView(label("CONFIGURACIÓN", 12, mint, true))
+        settingsPanel.addView(label("Carga una lista desde una dirección o un archivo.", 12, muted, false).apply {
+            setPadding(0, dp(4), 0, dp(7))
+        })
         playlistInput = EditText(this).apply {
             hint = "https://servidor/lista.m3u"
             setHintTextColor(muted)
@@ -134,10 +170,11 @@ class MainActivity : Activity() {
             textSize = 13f
             maxLines = 1
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setBackgroundColor(panel)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setBackgroundColor(bg)
         }
-        root.addView(playlistInput, LinearLayout.LayoutParams(-1, dp(48)))
+        settingsPanel.addView(playlistInput, LinearLayout.LayoutParams(-1, dp(46)))
+
         val loadRow = horizontal()
         loadRow.addView(button("Cargar URL").apply {
             setOnClickListener {
@@ -147,51 +184,51 @@ class MainActivity : Activity() {
                     loadPlaylistFromUrl(address)
                 } else status.text = "Introduce una dirección HTTP o HTTPS válida."
             }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
         loadRow.addView(button("Abrir archivo").apply { setOnClickListener { openPlaylistFile() } },
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(8) })
-        root.addView(loadRow)
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(7) })
+        settingsPanel.addView(loadRow)
 
-        val listHeader = horizontal()
-        listHeader.addView(label("CANALES", 12, mint, true), LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-            gravity = Gravity.CENTER_VERTICAL
-        })
-        listHeader.addView(button("Mostrar / ocultar").apply {
-            setOnClickListener { channelList.visibility = if (channelList.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-        })
-        root.addView(listHeader)
-        channelList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(channelList)
+        val tracks = horizontal()
+        tracks.addView(button("Calidad").apply { setOnClickListener { showTrackDialog(C.TRACK_TYPE_VIDEO, "Calidad de vídeo") } },
+            LinearLayout.LayoutParams(0, dp(42), 1f))
+        tracks.addView(button("Audio").apply { setOnClickListener { showTrackDialog(C.TRACK_TYPE_AUDIO, "Pista de audio") } },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
+        tracks.addView(button("Subtítulos").apply { setOnClickListener { showTrackDialog(C.TRACK_TYPE_TEXT, "Subtítulos") } },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
+        settingsPanel.addView(tracks)
 
-        val toolsRow = horizontal()
-        toolsRow.addView(button("Calidad").apply { setOnClickListener { showTrackDialog(C.TRACK_TYPE_VIDEO, "Calidad de vídeo") } },
-            LinearLayout.LayoutParams(0, dp(44), 1f))
-        toolsRow.addView(button("Audio").apply { setOnClickListener { showTrackDialog(C.TRACK_TYPE_AUDIO, "Pista de audio") } },
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
-        toolsRow.addView(button("Subtítulos").apply { setOnClickListener { showTrackDialog(C.TRACK_TYPE_TEXT, "Subtítulos") } },
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
-        root.addView(toolsRow)
-
-        val actionRow = horizontal()
-        actionRow.addView(button("Pantalla completa").apply { setOnClickListener { toggleFullscreen() } },
-            LinearLayout.LayoutParams(0, dp(44), 1f))
-        actionRow.addView(button("Modo TV").apply {
+        val display = horizontal()
+        display.addView(button("Pantalla completa").apply { setOnClickListener { toggleFullscreen() } },
+            LinearLayout.LayoutParams(0, dp(42), 1f))
+        display.addView(button("Modo TV").apply {
             setOnClickListener {
                 tvMode = !tvMode
                 text = if (tvMode) "Modo TV: activo" else "Modo TV"
                 status.text = if (tvMode) "Modo TV activado" else "Modo teléfono activado"
             }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
-        root.addView(actionRow)
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(5) })
+        settingsPanel.addView(display)
+        settingsPanel.addView(label("MP2: decodificación FFmpeg prioritaria; si el flujo no usa MP2, se mantiene el decodificador compatible disponible.", 11, muted, false).apply {
+            setPadding(0, dp(6), 0, 0)
+        })
+        root.addView(settingsPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
-        val settings = LinearLayout(this).apply {
+        channelsPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            visibility = View.GONE
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             setBackgroundColor(panel)
         }
-        settings.addView(label("AJUSTES", 12, mint, true))
-        settings.addView(label("La lista y el último canal se recuerdan en este dispositivo. La reproducción se detiene al cerrar la aplicación.", 12, muted, false))
-        root.addView(settings, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        channelsPanel.addView(label("CANALES", 12, mint, true))
+        channelList = ListView(this).apply {
+            divider = android.graphics.drawable.ColorDrawable(Color.rgb(53, 62, 82))
+            dividerHeight = dp(1)
+            setBackgroundColor(panel)
+            setOnItemClickListener { _, _, position, _ -> playChannel(position) }
+        }
+        channelsPanel.addView(channelList, LinearLayout.LayoutParams(-1, dp(280)))
+        root.addView(channelsPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
     }
 
     private fun restorePlaylist() {
@@ -231,16 +268,23 @@ class MainActivity : Activity() {
         worker.execute {
             try {
                 val connection = (URL(address).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15000
-                    readTimeout = 20000
+                    connectTimeout = 10000
+                    readTimeout = 15000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "GlowPlayer/0.2")
+                    useCaches = true
+                    setRequestProperty("User-Agent", "GlowPlayer/0.3")
+                    setRequestProperty("Accept", "audio/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*")
                 }
-                val content = try { connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } }
-                    finally { connection.disconnect() }
-                applyPlaylist(M3uParser.parse(content))
+                val parsed = try {
+                    BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8), 64 * 1024).use {
+                        M3uParser.parse(it)
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+                applyPlaylist(parsed)
             } catch (e: Exception) {
-                runOnUiThread { status.text = "Error al cargar la lista: ${e.message ?: "conexión fallida"}" }
+                runOnUiThread { status.text = "Error al cargar la lista: \${e.message ?: "conexión fallida"}" }
             }
         }
     }
@@ -249,11 +293,14 @@ class MainActivity : Activity() {
         status.text = "Leyendo archivo de lista…"
         worker.execute {
             try {
-                val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                val stream = contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("No se pudo abrir el archivo")
-                applyPlaylist(M3uParser.parse(content))
+                val parsed = stream.use {
+                    BufferedReader(InputStreamReader(it, Charsets.UTF_8), 64 * 1024).use(M3uParser::parse)
+                }
+                applyPlaylist(parsed)
             } catch (e: Exception) {
-                runOnUiThread { status.text = "Error al leer archivo: ${e.message}" }
+                runOnUiThread { status.text = "Error al leer archivo: \${e.message}" }
             }
         }
     }
@@ -265,18 +312,28 @@ class MainActivity : Activity() {
                 return@runOnUiThread
             }
             channels = parsed
-            channelList.removeAllViews()
-            channels.forEachIndexed { index, channel ->
-                val title = if (channel.group.isNotBlank()) "${channel.name}  ·  ${channel.group}" else channel.name
-                channelList.addView(button(title).apply {
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    setOnClickListener { playChannel(index) }
-                }, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(3) })
+            val labels = channels.map { channel ->
+                if (channel.group.isNotBlank()) "\${channel.name}  ·  \${channel.group}" else channel.name
             }
-            status.text = "Lista cargada: ${channels.size} canales"
+            channelList.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    val view = super.getView(position, convertView, parent) as TextView
+                    view.setTextColor(Color.WHITE)
+                    view.textSize = 14f
+                    view.setPadding(dp(10), dp(8), dp(8), dp(8))
+                    view.setBackgroundColor(panel)
+                    return view
+                }
+            }
+            status.text = "Lista cargada: \${channels.size} canales"
             val lastUrl = prefs.getString("last_channel_url", null)
             val last = channels.indexOfFirst { it.url == lastUrl }
-            if (last >= 0) playChannel(last) else status.text = "Lista lista. Selecciona un canal."
+            if (last >= 0) {
+                playChannel(last)
+                playerView.post { if (!fullscreen) toggleFullscreen() }
+            } else {
+                status.text = "Lista lista. Abre Canales para elegir."
+            }
         }
     }
 
@@ -292,7 +349,7 @@ class MainActivity : Activity() {
         player?.apply {
             val mediaItem = MediaItem.fromUri(channel.url)
             val httpFactory = DefaultHttpDataSource.Factory()
-                .setUserAgent("GlowPlayer/0.2")
+                .setUserAgent("GlowPlayer/0.3")
                 .setDefaultRequestProperties(channel.headers)
             val mediaSource = DefaultMediaSourceFactory(this@MainActivity)
                 .setDataSourceFactory(httpFactory)
@@ -301,8 +358,8 @@ class MainActivity : Activity() {
             prepare()
             playWhenReady = true
         }
-        status.text = "Conectando con ${channel.name}…"
-        channelList.visibility = View.GONE
+        status.text = "Conectando con \${channel.name}…"
+        channelsPanel.visibility = View.GONE
     }
 
     private fun showTrackDialog(type: Int, title: String) {
@@ -317,8 +374,7 @@ class MainActivity : Activity() {
                 status.text = "Esta transmisión no ofrece esa pista."
                 return
             }
-            TrackSelectionDialogBuilder(this, title, player ?: return, renderer)
-                .build().show()
+            TrackSelectionDialogBuilder(this, title, player ?: return, renderer).build().show()
         } catch (_: Exception) {
             status.text = "No se pudieron mostrar las pistas disponibles."
         }
@@ -371,14 +427,20 @@ class MainActivity : Activity() {
         fullscreen = false
     }
 
-    private fun horizontal() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(5), 0, dp(5)) }
+    private fun horizontal() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(3), 0, dp(3)) }
     private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
-        text = value; textSize = size.toFloat(); setTextColor(color)
+        text = value
+        textSize = size.toFloat()
+        setTextColor(color)
         if (bold) setTypeface(typeface, Typeface.BOLD)
     }
     private fun button(value: String) = Button(this).apply {
-        text = value; textSize = 12f; isAllCaps = false; setTextColor(Color.WHITE)
-        backgroundTintList = android.content.res.ColorStateList.valueOf(panel); minHeight = dp(42)
+        text = value
+        textSize = 12f
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        backgroundTintList = android.content.res.ColorStateList.valueOf(panel)
+        minHeight = dp(40)
     }
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
