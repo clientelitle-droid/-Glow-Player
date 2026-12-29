@@ -1,6 +1,7 @@
 package com.clientelitle.glowplayer
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -8,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.*
 import com.google.android.exoplayer2.C
@@ -39,6 +41,10 @@ class MainActivity : Activity() {
     private var channels: List<IptvChannel> = emptyList()
     private var currentIndex = -1
     private var fullscreen = false
+    private var fullscreenDialog: Dialog? = null
+    private var originalPlayerParent: ViewGroup? = null
+    private var originalPlayerIndex = -1
+    private var originalPlayerLayoutParams: ViewGroup.LayoutParams? = null
     private var tvMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -282,7 +288,7 @@ class MainActivity : Activity() {
         channelTitle.text = channel.name
         prefs.edit().putString("last_channel_url", channel.url).putString("last_channel_name", channel.name).apply()
         player?.apply {
-            setMediaItem(MediaItem.fromUri(channel.url))
+            setMediaItem(MediaItem.Builder().setUri(channel.url).setHttpRequestHeaders(channel.headers).build())
             prepare()
             playWhenReady = true
         }
@@ -310,11 +316,50 @@ class MainActivity : Activity() {
     }
 
     private fun toggleFullscreen() {
-        fullscreen = !fullscreen
+        if (fullscreen) {
+            restorePlayerFromFullscreen()
+            return
+        }
+        val parent = playerView.parent as? ViewGroup ?: return
+        originalPlayerParent = parent
+        originalPlayerIndex = parent.indexOfChild(playerView)
+        originalPlayerLayoutParams = playerView.layoutParams
+        parent.removeView(playerView)
+
+        val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val container = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(playerView, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+        dialog.setContentView(container)
+        dialog.setOnDismissListener { restorePlayerFromFullscreen() }
+        fullscreenDialog = dialog
+        fullscreen = true
+        dialog.show()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = if (fullscreen)
+        dialog.window?.decorView?.systemUiVisibility =
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        else View.SYSTEM_UI_FLAG_VISIBLE
+    }
+
+    private fun restorePlayerFromFullscreen() {
+        val dialog = fullscreenDialog
+        dialog?.setOnDismissListener(null)
+        (playerView.parent as? ViewGroup)?.removeView(playerView)
+        dialog?.dismiss()
+        val parent = originalPlayerParent
+        if (parent != null && playerView.parent == null) {
+            val index = originalPlayerIndex.coerceIn(0, parent.childCount)
+            parent.addView(playerView, index, originalPlayerLayoutParams)
+        }
+        fullscreenDialog = null
+        originalPlayerParent = null
+        originalPlayerLayoutParams = null
+        originalPlayerIndex = -1
+        fullscreen = false
     }
 
     private fun horizontal() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(5), 0, dp(5)) }
