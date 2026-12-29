@@ -3,6 +3,8 @@ name: Build Glow Player APK
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -31,10 +33,36 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: Glow-Player-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Build permanently signed release APK
+        id: release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GLOW_KEYSTORE_BASE64: ${{ secrets.GLOW_KEYSTORE_BASE64 }}
+          GLOW_KEYSTORE_PASSWORD: ${{ secrets.GLOW_KEYSTORE_PASSWORD }}
+          GLOW_KEY_ALIAS: ${{ secrets.GLOW_KEY_ALIAS }}
+          GLOW_KEY_PASSWORD: ${{ secrets.GLOW_KEY_PASSWORD }}
+        run: |
+          if [ -z "$GLOW_KEYSTORE_BASE64" ] || [ -z "$GLOW_KEYSTORE_PASSWORD" ] || [ -z "$GLOW_KEY_ALIAS" ] || [ -z "$GLOW_KEY_PASSWORD" ]; then
+            echo "Permanent signing secrets are not configured; skipping release APK."
+            echo "release_built=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$GLOW_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/glow-release.jks"
+          echo "GLOW_KEYSTORE_FILE=$GITHUB_WORKSPACE/glow-release.jks" >> "$GITHUB_ENV"
+          gradle --no-daemon assembleRelease
+          echo "release_built=true" >> "$GITHUB_OUTPUT"
+      - name: Upload signed release APK
+        if: steps.release.outputs.release_built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Glow-Player-release
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
