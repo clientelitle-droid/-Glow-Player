@@ -157,13 +157,13 @@ class MainActivity : Activity() {
                 settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 if (settingsPanel.visibility == View.VISIBLE) channelsPanel.visibility = View.GONE
             }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
         sections.addView(button("☷ Canales").apply {
             setOnClickListener {
                 channelsPanel.visibility = if (channelsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                 if (channelsPanel.visibility == View.VISIBLE) settingsPanel.visibility = View.GONE
             }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(7) })
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
         root.addView(sections)
 
         settingsPanel = LinearLayout(this).apply {
@@ -563,6 +563,19 @@ class MainActivity : Activity() {
             bottomMargin = dp(8)
         })
 
+        // In fullscreen, app actions follow ExoPlayer's own controller visibility.
+        // When the playback controls disappear, the app actions and any open drawer disappear too.
+        playerView.setControllerVisibilityListener(
+            PlayerView.ControllerVisibilityListener { visibility ->
+                actions.visibility = visibility
+                if (visibility != View.VISIBLE) {
+                    panelScroll.visibility = View.GONE
+                    settingsPanel.visibility = View.GONE
+                    channelsPanel.visibility = View.GONE
+                }
+            }
+        )
+
         dialog.setContentView(container)
         dialog.setOnDismissListener { restorePlayerFromFullscreen() }
         fullscreenDialog = dialog
@@ -597,6 +610,7 @@ class MainActivity : Activity() {
             channelsParent.addView(channelsPanel, originalChannelsIndex.coerceIn(0, channelsParent.childCount), originalChannelsLayoutParams)
         }
 
+        playerView.setControllerVisibilityListener(null)
         fullscreenDialog = null
         fullscreenPanelHost = null
         originalPlayerParent = null
