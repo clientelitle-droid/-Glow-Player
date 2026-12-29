@@ -1,5 +1,7 @@
 package com.clientelitle.glowplayer
 
+import java.io.BufferedReader
+
 data class IptvChannel(
     val name: String,
     val url: String,
@@ -10,14 +12,19 @@ data class IptvChannel(
 )
 
 object M3uParser {
-    fun parse(text: String): List<IptvChannel> {
-        val result = mutableListOf<IptvChannel>()
+    fun parse(text: String): List<IptvChannel> = parseLines(text.lineSequence())
+
+    fun parse(reader: BufferedReader): List<IptvChannel> = parseLines(generateSequence { reader.readLine() })
+
+    private fun parseLines(lines: Sequence<String>): List<IptvChannel> {
+        val result = ArrayList<IptvChannel>()
         var name = ""
         var group = ""
         var logo = ""
         var tvgId = ""
         var headers = emptyMap<String, String>()
-        text.lineSequence().forEach { raw ->
+
+        lines.forEach { raw ->
             val line = raw.trim().removePrefix("\uFEFF")
             when {
                 line.startsWith("#EXTINF", true) -> {
@@ -27,14 +34,18 @@ object M3uParser {
                     tvgId = attribute(line, "tvg-id")
                 }
                 line.isNotEmpty() && !line.startsWith("#") -> {
-                    val parts = line.split("|", limit = 2)
-                    val url = parts[0].trim()
-                    headers = if (parts.size > 1) parseHeaders(parts[1]) else emptyMap()
+                    val separator = line.indexOf('|')
+                    val url = if (separator >= 0) line.substring(0, separator).trim() else line
+                    headers = if (separator >= 0) parseHeaders(line.substring(separator + 1)) else emptyMap()
                     if (url.startsWith("http://", true) || url.startsWith("https://", true) || url.startsWith("rtsp://", true)) {
-                        val safeName = name.ifBlank { url.substringAfterLast('/').ifBlank { "Canal ${result.size + 1}" } }
+                        val safeName = name.ifBlank { url.substringAfterLast('/').ifBlank { "Canal \${result.size + 1}" } }
                         result.add(IptvChannel(safeName, url, group, logo, tvgId, headers))
                     }
-                    name = ""; group = ""; logo = ""; tvgId = ""; headers = emptyMap()
+                    name = ""
+                    group = ""
+                    logo = ""
+                    tvgId = ""
+                    headers = emptyMap()
                 }
             }
         }
@@ -61,7 +72,7 @@ object M3uParser {
     }
 
     private fun attribute(line: String, key: String): String {
-        val regex = Regex("""(?:^|\s)${Regex.escape(key)}="([^"]*)"""", RegexOption.IGNORE_CASE)
+        val regex = Regex("""(?:^|\s)\${Regex.escape(key)}="([^"]*)"""", RegexOption.IGNORE_CASE)
         return regex.find(line)?.groupValues?.getOrNull(1).orEmpty()
     }
 }
