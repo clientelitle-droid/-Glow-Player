@@ -312,12 +312,12 @@ class MainActivity : Activity() {
                 return@runOnUiThread
             }
             channels = parsed
-            val labels = channels.map { channel ->
-                if (channel.group.isNotBlank()) "${channel.name}  ·  ${channel.group}" else channel.name
-            }
-            channelList.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+            channelList.adapter = object : ArrayAdapter<IptvChannel>(this, android.R.layout.simple_list_item_1, channels) {
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                     val view = super.getView(position, convertView, parent) as TextView
+                    val channel = getItem(position)
+                    view.text = if (channel?.group.isNullOrBlank()) channel?.name.orEmpty()
+                        else "${channel?.name}  ·  ${channel?.group}"
                     view.setTextColor(Color.WHITE)
                     view.textSize = 14f
                     view.setPadding(dp(10), dp(8), dp(8), dp(8))
