@@ -124,7 +124,8 @@ class MainActivity : Activity() {
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 13f
-            singleLine = true
+            maxLines = 1
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setPadding(dp(12), dp(10), dp(12), dp(10))
             setBackgroundColor(panel)
         }
@@ -301,9 +302,7 @@ class MainActivity : Activity() {
                 status.text = "Esta transmisión no ofrece esa pista."
                 return
             }
-            TrackSelectionDialogBuilder(this, title, trackSelector, renderer)
-                .setShowDisableOption(true)
-                .setAllowAdaptiveSelections(true)
+            TrackSelectionDialogBuilder(this, title, player ?: return, renderer)
                 .build().show()
         } catch (_: Exception) {
             status.text = "No se pudieron mostrar las pistas disponibles."
