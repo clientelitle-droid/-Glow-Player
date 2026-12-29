@@ -45,7 +45,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildScreen()
         initializePlayer()
         restorePlaylist()
@@ -65,7 +64,11 @@ class MainActivity : Activity() {
                     }
                     playButton.text = if (exo.playWhenReady) "Ⅱ  Pausar" else "▶  Reproducir"
                 }
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    playerView.keepScreenOn = isPlaying
+                }
                 override fun onPlayerError(error: com.google.android.exoplayer2.PlaybackException) {
+                    playerView.keepScreenOn = false
                     status.text = "No se pudo reproducir: ${error.errorCodeName}"
                 }
             })
@@ -288,12 +291,22 @@ class MainActivity : Activity() {
 
     private fun showTrackDialog(type: Int, title: String) {
         try {
-            TrackSelectionDialogBuilder(this, title, trackSelector, type)
+            val info = trackSelector.currentMappedTrackInfo
+            if (info == null) {
+                status.text = "Primero inicia un canal para detectar sus pistas."
+                return
+            }
+            val renderer = (0 until info.rendererCount).firstOrNull { info.getRendererType(it) == type }
+            if (renderer == null) {
+                status.text = "Esta transmisión no ofrece esa pista."
+                return
+            }
+            TrackSelectionDialogBuilder(this, title, trackSelector, renderer)
                 .setShowDisableOption(true)
                 .setAllowAdaptiveSelections(true)
                 .build().show()
         } catch (_: Exception) {
-            status.text = "Esta transmisión no ofrece pistas seleccionables."
+            status.text = "No se pudieron mostrar las pistas disponibles."
         }
     }
 
