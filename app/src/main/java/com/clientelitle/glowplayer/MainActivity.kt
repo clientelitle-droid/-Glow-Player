@@ -404,7 +404,7 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
 
-        // Reuse the existing settings and channel panels so fullscreen has the same functions.
+        // Keep the video full-screen; only a compact toolbar is visible until a panel is requested.
         originalSettingsParent = settingsPanel.parent as? ViewGroup
         originalSettingsIndex = originalSettingsParent?.indexOfChild(settingsPanel) ?: -1
         originalSettingsLayoutParams = settingsPanel.layoutParams
@@ -416,44 +416,78 @@ class MainActivity : Activity() {
 
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xDD10131D.toInt())
+                setColor(0xE610131D.toInt())
+                cornerRadius = dp(12).toFloat()
+            }
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val panelScroll = ScrollView(this).apply {
+            visibility = View.GONE
+            isFillViewport = false
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xF210131D.toInt())
                 cornerRadius = dp(10).toFloat()
             }
         }
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(button("⚙ Configuración").apply {
-            setOnClickListener {
-                settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                if (settingsPanel.visibility == View.VISIBLE) channelsPanel.visibility = View.GONE
-            }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        actions.addView(button("☷ Canales").apply {
-            setOnClickListener {
-                channelsPanel.visibility = if (channelsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                if (channelsPanel.visibility == View.VISIBLE) settingsPanel.visibility = View.GONE
-            }
-        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
-        actions.addView(button("Salir").apply { setOnClickListener { restorePlayerFromFullscreen() } },
-            LinearLayout.LayoutParams(dp(76), dp(44)).apply { marginStart = dp(6) })
-        overlay.addView(actions)
-
         val panelHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(6), 0, 0)
+            setPadding(dp(5), dp(5), dp(5), dp(5))
         }
         panelHost.addView(settingsPanel, LinearLayout.LayoutParams(-1, -2))
         panelHost.addView(channelsPanel, LinearLayout.LayoutParams(-1, -2))
-        overlay.addView(ScrollView(this).apply {
-            isFillViewport = false
-            addView(panelHost)
-        }, LinearLayout.LayoutParams(-1, -2))
+        panelScroll.addView(panelHost)
         fullscreenPanelHost = panelHost
+
+        val iconButtonSize = dp(42)
+        actions.addView(button("⚙").apply {
+            contentDescription = "Mostrar configuración"
+            textSize = 18f
+            setOnClickListener {
+                val alreadyOpen = panelScroll.visibility == View.VISIBLE &&
+                    settingsPanel.visibility == View.VISIBLE
+                settingsPanel.visibility = if (alreadyOpen) View.GONE else View.VISIBLE
+                channelsPanel.visibility = View.GONE
+                panelScroll.visibility = if (alreadyOpen) View.GONE else View.VISIBLE
+            }
+        }, LinearLayout.LayoutParams(iconButtonSize, iconButtonSize))
+        actions.addView(button("☷").apply {
+            contentDescription = "Mostrar canales"
+            textSize = 18f
+            setOnClickListener {
+                val alreadyOpen = panelScroll.visibility == View.VISIBLE &&
+                    channelsPanel.visibility == View.VISIBLE
+                channelsPanel.visibility = if (alreadyOpen) View.GONE else View.VISIBLE
+                settingsPanel.visibility = View.GONE
+                panelScroll.visibility = if (alreadyOpen) View.GONE else View.VISIBLE
+            }
+        }, LinearLayout.LayoutParams(iconButtonSize, iconButtonSize).apply { marginStart = dp(4) })
+        actions.addView(button("×").apply {
+            contentDescription = "Salir de pantalla completa"
+            textSize = 20f
+            setOnClickListener { restorePlayerFromFullscreen() }
+        }, LinearLayout.LayoutParams(iconButtonSize, iconButtonSize).apply { marginStart = dp(4) })
+
+        overlay.addView(actions, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
+        // A bounded, scrollable drawer prevents settings from covering the whole video.
+        overlay.addView(panelScroll, LinearLayout.LayoutParams(-1, dp(300)).apply {
+            topMargin = dp(5)
+            marginStart = dp(3)
+            marginEnd = dp(3)
+        })
         container.addView(overlay, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP
         ).apply {
-            leftMargin = dp(8); rightMargin = dp(8); topMargin = dp(8)
+            leftMargin = dp(5)
+            rightMargin = dp(5)
+            topMargin = dp(5)
         })
 
         dialog.setContentView(container)
