@@ -86,7 +86,7 @@ class MainActivity : Activity() {
                     }
                     override fun onPlayerError(error: com.google.android.exoplayer2.PlaybackException) {
                         playerView.keepScreenOn = false
-                        status.text = "No se pudo reproducir: \${error.errorCodeName}"
+                        status.text = "No se pudo reproducir: ${error.errorCodeName}"
                     }
                 })
             }
@@ -284,7 +284,7 @@ class MainActivity : Activity() {
                 }
                 applyPlaylist(parsed)
             } catch (e: Exception) {
-                runOnUiThread { status.text = "Error al cargar la lista: \${e.message ?: "conexión fallida"}" }
+                runOnUiThread { status.text = "Error al cargar la lista: ${e.message ?: "conexión fallida"}" }
             }
         }
     }
@@ -300,7 +300,7 @@ class MainActivity : Activity() {
                 }
                 applyPlaylist(parsed)
             } catch (e: Exception) {
-                runOnUiThread { status.text = "Error al leer archivo: \${e.message}" }
+                runOnUiThread { status.text = "Error al leer archivo: ${e.message}" }
             }
         }
     }
@@ -313,7 +313,7 @@ class MainActivity : Activity() {
             }
             channels = parsed
             val labels = channels.map { channel ->
-                if (channel.group.isNotBlank()) "\${channel.name}  ·  \${channel.group}" else channel.name
+                if (channel.group.isNotBlank()) "${channel.name}  ·  ${channel.group}" else channel.name
             }
             channelList.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
@@ -325,7 +325,7 @@ class MainActivity : Activity() {
                     return view
                 }
             }
-            status.text = "Lista cargada: \${channels.size} canales"
+            status.text = "Lista cargada: ${channels.size} canales"
             val lastUrl = prefs.getString("last_channel_url", null)
             val last = channels.indexOfFirst { it.url == lastUrl }
             if (last >= 0) {
@@ -358,7 +358,7 @@ class MainActivity : Activity() {
             prepare()
             playWhenReady = true
         }
-        status.text = "Conectando con \${channel.name}…"
+        status.text = "Conectando con ${channel.name}…"
         channelsPanel.visibility = View.GONE
     }
 
