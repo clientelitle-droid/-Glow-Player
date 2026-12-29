@@ -414,10 +414,6 @@ class MainActivity : Activity() {
         originalSettingsParent?.removeView(settingsPanel)
         originalChannelsParent?.removeView(channelsPanel)
 
-        val overlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-        }
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -444,10 +440,10 @@ class MainActivity : Activity() {
         panelScroll.addView(panelHost)
         fullscreenPanelHost = panelHost
 
-        val iconButtonSize = dp(42)
+        val iconButtonSize = dp(38)
         actions.addView(button("⚙").apply {
             contentDescription = "Mostrar configuración"
-            textSize = 18f
+            textSize = 17f
             setOnClickListener {
                 val alreadyOpen = panelScroll.visibility == View.VISIBLE &&
                     settingsPanel.visibility == View.VISIBLE
@@ -458,7 +454,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(iconButtonSize, iconButtonSize))
         actions.addView(button("☷").apply {
             contentDescription = "Mostrar canales"
-            textSize = 18f
+            textSize = 17f
             setOnClickListener {
                 val alreadyOpen = panelScroll.visibility == View.VISIBLE &&
                     channelsPanel.visibility == View.VISIBLE
@@ -466,28 +462,28 @@ class MainActivity : Activity() {
                 settingsPanel.visibility = View.GONE
                 panelScroll.visibility = if (alreadyOpen) View.GONE else View.VISIBLE
             }
-        }, LinearLayout.LayoutParams(iconButtonSize, iconButtonSize).apply { marginStart = dp(4) })
+        }, LinearLayout.LayoutParams(iconButtonSize, iconButtonSize).apply { marginStart = dp(3) })
         actions.addView(button("×").apply {
             contentDescription = "Salir de pantalla completa"
-            textSize = 20f
+            textSize = 19f
             setOnClickListener { restorePlayerFromFullscreen() }
-        }, LinearLayout.LayoutParams(iconButtonSize, iconButtonSize).apply { marginStart = dp(4) })
+        }, LinearLayout.LayoutParams(iconButtonSize, iconButtonSize).apply { marginStart = dp(3) })
 
-        overlay.addView(actions, LinearLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-        })
-        // A bounded, scrollable drawer prevents settings from covering the whole video.
-        overlay.addView(panelScroll, LinearLayout.LayoutParams(-1, dp(300)).apply {
-            topMargin = dp(5)
-            marginStart = dp(3)
-            marginEnd = dp(3)
-        })
-        container.addView(overlay, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP
+        // Dock the app actions in the player's lower-right action area, not as a top banner.
+        // The drawer sits immediately above the action buttons and remains independently scrollable.
+        container.addView(panelScroll, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(260), Gravity.BOTTOM
         ).apply {
-            leftMargin = dp(5)
-            rightMargin = dp(5)
-            topMargin = dp(5)
+            leftMargin = dp(8)
+            rightMargin = dp(8)
+            bottomMargin = dp(54)
+        })
+        container.addView(actions, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ).apply {
+            rightMargin = dp(8)
+            bottomMargin = dp(8)
         })
 
         dialog.setContentView(container)
