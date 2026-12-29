@@ -65,7 +65,7 @@ class MainActivity : Activity() {
     private fun initializePlayer() {
         trackSelector = DefaultTrackSelector(this)
         val renderers = DefaultRenderersFactory(this)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         player = ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
             .setRenderersFactory(renderers)
