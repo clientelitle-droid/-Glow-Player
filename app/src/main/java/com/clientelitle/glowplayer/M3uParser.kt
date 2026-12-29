@@ -5,7 +5,8 @@ data class IptvChannel(
     val url: String,
     val group: String = "",
     val logo: String = "",
-    val tvgId: String = ""
+    val tvgId: String = "",
+    val headers: Map<String, String> = emptyMap()
 )
 
 object M3uParser {
@@ -15,23 +16,45 @@ object M3uParser {
         var group = ""
         var logo = ""
         var tvgId = ""
+        var headers = emptyMap<String, String>()
         text.lineSequence().forEach { raw ->
             val line = raw.trim().removePrefix("\uFEFF")
             when {
                 line.startsWith("#EXTINF", true) -> {
-                    name = line.substringAfterLast(',', "").trim().ifBlank { "Canal sin nombre" }
+                    name = line.substringAfter(',', "").trim().ifBlank { "Canal sin nombre" }
                     group = attribute(line, "group-title")
                     logo = attribute(line, "tvg-logo")
                     tvgId = attribute(line, "tvg-id")
                 }
                 line.isNotEmpty() && !line.startsWith("#") -> {
-                    val url = line.substringBefore('|').trim()
+                    val parts = line.split("|", limit = 2)
+                    val url = parts[0].trim()
+                    headers = if (parts.size > 1) parseHeaders(parts[1]) else emptyMap()
                     if (url.startsWith("http://", true) || url.startsWith("https://", true) || url.startsWith("rtsp://", true)) {
                         val safeName = name.ifBlank { url.substringAfterLast('/').ifBlank { "Canal ${result.size + 1}" } }
-                        result.add(IptvChannel(safeName, url, group, logo, tvgId))
+                        result.add(IptvChannel(safeName, url, group, logo, tvgId, headers))
                     }
-                    name = ""; group = ""; logo = ""; tvgId = ""
+                    name = ""; group = ""; logo = ""; tvgId = ""; headers = emptyMap()
                 }
+            }
+        }
+        return result
+    }
+
+    private fun parseHeaders(raw: String): Map<String, String> {
+        val result = linkedMapOf<String, String>()
+        raw.split("&").forEach { item ->
+            val separator = item.indexOf('=')
+            if (separator > 0 && separator < item.lastIndex) {
+                val key = item.substring(0, separator).trim()
+                val value = item.substring(separator + 1).trim()
+                val headerName = when (key.lowercase()) {
+                    "user-agent", "http-user-agent" -> "User-Agent"
+                    "referer", "referrer", "http-referrer" -> "Referer"
+                    "origin" -> "Origin"
+                    else -> key
+                }
+                if (headerName.isNotBlank() && value.isNotBlank()) result[headerName] = value
             }
         }
         return result
